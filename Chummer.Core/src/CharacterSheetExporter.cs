@@ -229,7 +229,11 @@ namespace Chummer.Core
         /// <see cref="RenderSheet(IEnumerable{CharacterDocument},string)"/>.</summary>
         public static void RenderSheetToPdf(IEnumerable<CharacterDocument> characters, string strSheetFileName, string strOutputPdfPath)
         {
-            string? strBrowserPath = FindHeadlessBrowserExecutable();
+            RenderSheetToPdf(characters, strSheetFileName, strOutputPdfPath, FindHeadlessBrowserExecutable());
+        }
+
+        internal static void RenderSheetToPdf(IEnumerable<CharacterDocument> characters, string strSheetFileName, string strOutputPdfPath, string? strBrowserPath)
+        {
             if (strBrowserPath == null)
             {
                 throw new InvalidOperationException(

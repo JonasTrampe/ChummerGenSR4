@@ -108,7 +108,7 @@ jobs:
           path: "ChummerGenSR4-${{ steps.version.outputs.version }}.zip"
 
   build-mono:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Check out
@@ -227,7 +227,7 @@ jobs:
         shell: bash
         run: |
           status=0
-          for xml in Chummer/data/data/*.xml Chummer/data/lang/*.xml; do
+          for xml in Chummer.Core/data/data/*.xml Chummer.Core/data/lang/*.xml; do
             xmllint --noout "$xml" || status=1
           done
           exit $status
@@ -240,7 +240,7 @@ jobs:
         shell: bash
         run: |
           status=0
-          cd Chummer/data/data
+          cd Chummer.Core/data/data
           for xml in *.xml; do
             base="${xml%.xml}"
             xsd="$base.xsd"
