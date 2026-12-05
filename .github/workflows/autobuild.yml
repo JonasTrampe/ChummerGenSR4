@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [ main ]
   release:
-    type: [ released ]
+    types: [ released ]
 
   workflow_dispatch:
 
@@ -25,6 +25,11 @@ jobs:
 
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v3
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
 
       - name: Setup NuGet
         uses: NuGet/setup-nuget@v4
@@ -120,30 +125,25 @@ jobs:
       - name: Setup NuGet
         uses: NuGet/setup-nuget@v4
 
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Restore NuGet packages
-        # Points at the .sln, not Chummer.csproj directly: nuget.exe needs a solution (or an explicit
-        # -SolutionDirectory) to know where the packages/ folder is. It gracefully skips
-        # Chummer.Tests.csproj's SDK-style PackageReferences (that's dotnet's job, not classic
-        # nuget.exe's) and still restores Chummer.csproj's packages.config correctly.
         run: nuget restore ChummerGenSR4.sln
 
+      - name: Restore SDK project dependencies for .NET Framework
+        run: dotnet restore Chummer/Chummer.csproj -p:ForceNet48=true -p:TargetFramework=net48
+
       - name: Build the app under Mono
-        # Builds only the WinForms app project, not the whole solution - Mono's bundled msbuild/xbuild
-        # can't parse Chummer.Tests.csproj's SDK-style format (it demands the old MSBuild 2003 XML
-        # namespace), and this job's job is verifying the app itself runs under Mono, not running the
-        # test suite (which is dotnet-based and wouldn't run under xbuild anyway).
-        # Platform=AnyCPU must be explicit here: Chummer.csproj's OutputPath (..\bin\, i.e. the repo
-        # root bin/ the smoke test below expects) is conditioned on Configuration|Platform =
-        # Release|AnyCPU. The .sln normally supplies that Platform via its configuration mapping;
-        # building the project directly bypasses that, so Platform defaults to something else and the
-        # build silently lands in Chummer/bin/Release/ instead.
+        # Use the current .NET SDK for SDK projects, targeting Mono's net48 reference assemblies.
+        env:
+          FrameworkPathOverride: /usr/lib/mono/4.8-api
         run: |
-          if command -v msbuild >/dev/null 2>&1; then
-            msbuild Chummer/Chummer.csproj /p:Configuration=Release /p:Platform=AnyCPU
-          else
-            echo "msbuild not found on PATH, falling back to xbuild"
-            xbuild Chummer/Chummer.csproj /p:Configuration=Release /p:Platform=AnyCPU
-          fi
+          dotnet build Chummer/Chummer.csproj -c Release --no-restore \
+            -p:ForceNet48=true -p:TargetFramework=net48 -p:Platform=AnyCPU \
+            -p:SolutionDir="$GITHUB_WORKSPACE/"
 
       - name: Headless startup smoke test
         # Catches crash-on-startup regressions under Mono. Not a substitute for real UI testing,
@@ -199,8 +199,8 @@ jobs:
         # framework.
         run: |
           DLL=".artifacts/bin/Chummer.Avalonia/Release/net10.0/Chummer.Avalonia.dll"
-          xvfb-run --auto-servernum timeout -s KILL 10 dotnet "$DLL" > smoke-test.log 2>&1
-          status=$?
+          status=0
+          xvfb-run --auto-servernum timeout -s KILL 10 dotnet "$DLL" > smoke-test.log 2>&1 || status=$?
           echo "Exit code: $status"
           cat smoke-test.log
           if [ "$status" -ne 137 ]; then
@@ -252,7 +252,8 @@ jobs:
           exit $status
 
   release:
-    needs: [build, build-mono, validate-xml]
+    if: github.event_name == 'release'
+    needs: [build, build-mono, build-avalonia, validate-xml]
     runs-on: ubuntu-latest
 
     steps:
