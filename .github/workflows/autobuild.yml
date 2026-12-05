@@ -192,19 +192,18 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y xvfb
 
       - name: Headless startup smoke test
-        # Same convention used throughout this branch's own development: a short-lived run that's
-        # killed by timeout counts as success (SIGKILL -> exit 137) as long as nothing in its
+        # A run that survives until timeout counts as success (timeout -> exit 124) if nothing in its
         # captured output looks like an unhandled exception - catches crash-on-startup regressions
         # (bad data paths, missing assets, XAML load failures) without needing a full UI test
         # framework.
         run: |
           DLL=".artifacts/bin/Chummer.Avalonia/Release/net10.0/Chummer.Avalonia.dll"
           status=0
-          xvfb-run --auto-servernum timeout -s KILL 10 dotnet "$DLL" > smoke-test.log 2>&1 || status=$?
+          xvfb-run --auto-servernum timeout 10 dotnet "$DLL" > smoke-test.log 2>&1 || status=$?
           echo "Exit code: $status"
           cat smoke-test.log
-          if [ "$status" -ne 137 ]; then
-            echo "Expected exit 137 (killed by the smoke-test timeout after a clean startup), got $status."
+          if [ "$status" -ne 124 ]; then
+            echo "Expected exit 124 (smoke-test timeout after a clean startup), got $status."
             exit 1
           fi
           if grep -qiE "unhandled exception|Fehler beim" smoke-test.log; then
